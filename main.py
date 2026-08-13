@@ -44,8 +44,8 @@ HIGH_SCORES_FILE = resource_path("highscores.json")
 # 🎯 ADJUST LOGO SIZE & MARGIN HERE:
 # ==============================================================================
 LOGO_TOP_MARGIN = 10       # Top margin above logo (pixels)
-LOGO_MAX_HEIGHT = 300      # Increase this to make logo bigger (e.g. 200, 240, 260)
-BUTTON_GAP_FROM_LOGO = 20   # Gap between bottom of logo and first button
+LOGO_MAX_HEIGHT = 200      # Height of logo (pixels)
+BUTTON_GAP_FROM_LOGO = 15   # Gap between bottom of logo and first button
 # ==============================================================================
 
 # Asset File Paths
@@ -102,6 +102,10 @@ class SnakeGame:
         self.is_paused = False
         self.is_game_over = False
         self.in_menu = True
+
+        # Audio Toggle Settings (Default ON)
+        self.bgm_enabled = True
+        self.sfx_enabled = True
 
         self.game_loop_id = None
         self.frog_timer_id = None
@@ -215,8 +219,26 @@ class SnakeGame:
                 pass
 
     def play_sfx(self, sfx_object):
-        if sfx_object:
+        """Plays sound effect only if SFX is enabled in settings."""
+        if self.sfx_enabled and sfx_object:
             sfx_object.play()
+
+    def toggle_bgm(self):
+        """Toggles background music ON / OFF."""
+        self.bgm_enabled = not self.bgm_enabled
+        if not self.bgm_enabled:
+            if pygame.mixer.get_init():
+                pygame.mixer.music.stop()
+        else:
+            if not self.in_menu and not self.is_paused and not self.is_game_over:
+                if self.bgm_loaded and pygame.mixer.get_init():
+                    pygame.mixer.music.play(-1)
+        self.show_music_menu()
+
+    def toggle_sfx(self):
+        """Toggles sound effects ON / OFF."""
+        self.sfx_enabled = not self.sfx_enabled
+        self.show_music_menu()
 
     def load_high_scores(self):
         default_scores = {"Easy": 0, "Medium": 0, "Hard": 0}
@@ -392,7 +414,7 @@ class SnakeGame:
         if self.is_paused and not self.is_game_over:
             self.in_menu = False
             self.is_paused = False
-            if pygame.mixer.get_init():
+            if self.bgm_enabled and pygame.mixer.get_init():
                 pygame.mixer.music.unpause()
             self.canvas.delete(tk.ALL)
             self.draw_background()
@@ -570,31 +592,38 @@ class SnakeGame:
                 w / 2, curr_y, pill_w, pill_h, "Resume", self.resume_game,
                 outline="#D97706", text_color="#D97706"
             )
-            curr_y += 45
+            curr_y += 42
 
         self.draw_pill_button(
             w / 2, curr_y, pill_w, pill_h, "Play", self.start_game,
             outline=t["btn_outline"], text_color=t["btn_fg"]
         )
-        curr_y += 45
+        curr_y += 42
 
         self.draw_pill_button(
             w / 2, curr_y, pill_w, pill_h, "Difficulty Level", self.show_difficulty_menu,
             outline=t["btn_outline"], text_color=t["btn_fg"]
         )
-        curr_y += 45
+        curr_y += 42
 
         self.draw_pill_button(
             w / 2, curr_y, pill_w, pill_h, "Game Theme", self.show_theme_menu,
             outline=t["btn_outline"], text_color=t["btn_fg"]
         )
-        curr_y += 45
+        curr_y += 42
+
+        # 🎵 NEW MUSIC BUTTON
+        self.draw_pill_button(
+            w / 2, curr_y, pill_w, pill_h, "Music", self.show_music_menu,
+            outline=t["btn_outline"], text_color=t["btn_fg"]
+        )
+        curr_y += 42
 
         self.draw_pill_button(
             w / 2, curr_y, pill_w, pill_h, "High Score", self.show_highscore_menu,
             outline=t["btn_outline"], text_color=t["btn_fg"]
         )
-        curr_y += 45
+        curr_y += 42
 
         self.draw_pill_button(
             w / 2, curr_y, pill_w, pill_h, "Exit Game", self.root.quit,
@@ -603,6 +632,55 @@ class SnakeGame:
 
         self.draw_footer()
         self.update_score_display()
+
+    # --- SUBMENU: MUSIC SETTINGS ---
+    def show_music_menu(self):
+        self.canvas.delete(tk.ALL)
+        self.draw_background()
+
+        t = THEMES[self.current_theme]
+        w, _ = self.get_canvas_size()
+
+        logo_bottom = self.draw_logo(w / 2)
+
+        self.canvas.create_text(
+            w / 2, logo_bottom + 20, font=("consolas", 18, "bold"), text="Music SETTINGS", fill=t["header_fg"]
+        )
+
+        curr_y = logo_bottom + 70
+        pill_w = 320
+        pill_h = 38
+
+        # Option 1: Background Music Toggle
+        bgm_status = "ON" if self.bgm_enabled else "OFF"
+        bgm_label = f"Background Music: {bgm_status}"
+        bgm_border = t["border_inner"] if self.bgm_enabled else t["btn_outline"]
+        bgm_color = t["header_fg"] if self.bgm_enabled else "#DC2626"
+
+        self.draw_pill_button(
+            w / 2, curr_y, pill_w, pill_h, bgm_label, self.toggle_bgm,
+            outline=bgm_border, text_color=bgm_color
+        )
+        curr_y += 52
+
+        # Option 2: Sound Effect Toggle
+        sfx_status = "ON" if self.sfx_enabled else "OFF"
+        sfx_label = f"Sound Effect: {sfx_status}"
+        sfx_border = t["border_inner"] if self.sfx_enabled else t["btn_outline"]
+        sfx_color = t["header_fg"] if self.sfx_enabled else "#DC2626"
+
+        self.draw_pill_button(
+            w / 2, curr_y, pill_w, pill_h, sfx_label, self.toggle_sfx,
+            outline=sfx_border, text_color=sfx_color
+        )
+        curr_y += 55
+
+        # Back Button
+        self.draw_pill_button(
+            w / 2, curr_y + 10, 180, 36, "← Back", self.show_main_menu,
+            outline="#DC2626", text_color="#DC2626"
+        )
+        self.draw_footer()
 
     # --- SUBMENU 1: DIFFICULTY LEVEL ---
     def show_difficulty_menu(self):
@@ -737,7 +815,7 @@ class SnakeGame:
         self.phase = 0.0
         self.frog_coords = None
 
-        if self.bgm_loaded and pygame.mixer.get_init():
+        if self.bgm_enabled and self.bgm_loaded and pygame.mixer.get_init():
             try:
                 pygame.mixer.music.play(-1)
             except Exception as e:
@@ -990,7 +1068,7 @@ class SnakeGame:
                 w / 2, h / 2, font=("consolas", 36, "bold"), text="PAUSED", fill="#FBBF24", tag="pause_text"
             )
         else:
-            if pygame.mixer.get_init():
+            if self.bgm_enabled and pygame.mixer.get_init():
                 pygame.mixer.music.unpause()
             self.canvas.delete("pause_text")
             self.next_turn()
