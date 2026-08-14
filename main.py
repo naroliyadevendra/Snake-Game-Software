@@ -48,8 +48,13 @@ LOGO_MAX_HEIGHT = 200      # Height of logo (pixels)
 BUTTON_GAP_FROM_LOGO = 15   # Gap between bottom of logo and first button
 # ==============================================================================
 
-# Asset File Paths
-BG_IMAGE_PATH = resource_path("background.png")
+# ==============================================================================
+# 🖼️ BACKGROUND IMAGE PATHS:
+# ==============================================================================
+MENU_BG_IMAGE_PATH = resource_path("menu_bg.png")      # Line 54: Menu Background
+GAME_BG_IMAGE_PATH = resource_path("game_bg.png")      # Line 55: Gameplay Background
+# ==============================================================================
+
 LOGO_IMAGE_PATH = resource_path("logo.png")
 SNAKE_HEAD_IMAGE_PATH = resource_path("snake_head.png")
 RAT_IMAGE_PATH = resource_path("rat.png")
@@ -120,11 +125,14 @@ class SnakeGame:
         self.frog_coords = None
         self.frog_time_left = 0
 
-        # Dynamic Image Objects
-        self.raw_bg_image = None
-        self.raw_logo_image = None
-        self._cached_bg_image = None
+        # Dynamic Background Image Objects
+        self.raw_menu_bg = None
+        self.raw_game_bg = None
+        self._cached_menu_bg = None
+        self._cached_game_bg = None
         self._cached_bg_size = None
+
+        self.raw_logo_image = None
         self._scaled_logo_image = None
 
         # Load images & audio files
@@ -156,13 +164,23 @@ class SnakeGame:
                 return None
 
     def load_images(self):
-        """Loads image files from exact directory."""
+        """Loads image files from exact directory with safe fallbacks."""
         if HAS_PIL:
-            if os.path.exists(BG_IMAGE_PATH):
+            # Load Menu Background (Fallback to background.png if menu_bg.png not present)
+            menu_path = MENU_BG_IMAGE_PATH if os.path.exists(MENU_BG_IMAGE_PATH) else resource_path("background.png")
+            if os.path.exists(menu_path):
                 try:
-                    self.raw_bg_image = Image.open(BG_IMAGE_PATH)
+                    self.raw_menu_bg = Image.open(menu_path)
                 except Exception:
-                    self.raw_bg_image = None
+                    self.raw_menu_bg = None
+
+            # Load Gameplay Background (Fallback to background.png if game_bg.png not present)
+            game_path = GAME_BG_IMAGE_PATH if os.path.exists(GAME_BG_IMAGE_PATH) else resource_path("background.png")
+            if os.path.exists(game_path):
+                try:
+                    self.raw_game_bg = Image.open(game_path)
+                except Exception:
+                    self.raw_game_bg = None
 
             if os.path.exists(LOGO_IMAGE_PATH):
                 try:
@@ -170,28 +188,28 @@ class SnakeGame:
                 except Exception:
                     self.raw_logo_image = None
 
-        self.bg_image = self._load_img(BG_IMAGE_PATH)
+        self.menu_bg_image = self._load_img(MENU_BG_IMAGE_PATH) or self._load_img(resource_path("background.png"))
+        self.game_bg_image = self._load_img(GAME_BG_IMAGE_PATH) or self._load_img(resource_path("background.png"))
         self.logo_image = self._load_img(LOGO_IMAGE_PATH)
         self.head_image = self._load_img(SNAKE_HEAD_IMAGE_PATH)
         self.rat_image = self._load_img(RAT_IMAGE_PATH)
         self.frog_image = self._load_img(FROG_IMAGE_PATH)
 
     def load_audio(self):
-        """Loads audio files and music from exact directory."""
+        """Loads audio files and sets individual volume levels."""
         self.eat_sfx = None
         self.bonus_sfx = None
         self.gameover_sfx = None
         self.bgm_loaded = False
 
         bg_file = BGM_PATH
-        if not os.path.exists(bg_file) and os.path.exists(
-            resource_path("bg.mp3")
-        ):
+        if not os.path.exists(bg_file) and os.path.exists(resource_path("bg.mp3")):
             bg_file = resource_path("bg.mp3")
 
         if os.path.exists(bg_file):
             try:
                 pygame.mixer.music.load(bg_file)
+                # 🎵 LINE 163: BACKGROUND MUSIC VOLUME (0.0 = 0% to 1.0 = 100%)
                 pygame.mixer.music.set_volume(0.4)
                 self.bgm_loaded = True
             except Exception as e:
@@ -200,21 +218,24 @@ class SnakeGame:
         if os.path.exists(EAT_SFX_PATH):
             try:
                 self.eat_sfx = pygame.mixer.Sound(EAT_SFX_PATH)
-                self.eat_sfx.set_volume(0.6)
+                # 🔊 LINE 170: EAT SOUND EFFECT VOLUME (0.0 = 0% to 1.0 = 100%)
+                self.eat_sfx.set_volume(1.0)
             except Exception:
                 pass
 
         if os.path.exists(BONUS_SFX_PATH):
             try:
                 self.bonus_sfx = pygame.mixer.Sound(BONUS_SFX_PATH)
-                self.bonus_sfx.set_volume(0.6)
+                # 🔊 LINE 176: BONUS FROG SOUND EFFECT VOLUME (0.0 = 0% to 1.0 = 100%)
+                self.bonus_sfx.set_volume(1.0)
             except Exception:
                 pass
 
         if os.path.exists(GAMEOVER_SFX_PATH):
             try:
                 self.gameover_sfx = pygame.mixer.Sound(GAMEOVER_SFX_PATH)
-                self.gameover_sfx.set_volume(0.6)
+                # 🔊 LINE 182: GAME OVER SOUND EFFECT VOLUME (0.0 = 0% to 1.0 = 100%)
+                self.gameover_sfx.set_volume(1.0)
             except Exception:
                 pass
 
@@ -328,43 +349,21 @@ class SnakeGame:
         menubar = tk.Menu(self.root)
 
         game_menu = tk.Menu(menubar, tearoff=0)
-        game_menu.add_command(
-            label="Main Menu", command=self.go_to_menu_from_game
-        )
-        game_menu.add_command(
-            label="New Game", command=self.start_game, accelerator="Ctrl+N"
-        )
-        game_menu.add_command(
-            label="Resume / Pause",
-            command=self.toggle_pause,
-            accelerator="Space / P",
-        )
-        game_menu.add_command(
-            label="Restart", command=self.restart_game, accelerator="R"
-        )
+        game_menu.add_command(label="Main Menu", command=self.go_to_menu_from_game)
+        game_menu.add_command(label="New Game", command=self.start_game, accelerator="Ctrl+N")
+        game_menu.add_command(label="Resume / Pause", command=self.toggle_pause, accelerator="Space / P")
+        game_menu.add_command(label="Restart", command=self.restart_game, accelerator="R")
         game_menu.add_separator()
-        game_menu.add_command(
-            label="High Score", command=self.show_highscore_menu
-        )
+        game_menu.add_command(label="High Score", command=self.show_highscore_menu)
         game_menu.add_separator()
-        game_menu.add_command(
-            label="Exit", command=self.root.quit, accelerator="Esc"
-        )
+        game_menu.add_command(label="Exit", command=self.root.quit, accelerator="Esc")
 
         theme_menu = tk.Menu(menubar, tearoff=0)
-        theme_menu.add_command(
-            label="Light Theme", command=lambda: self.set_theme("Light")
-        )
-        theme_menu.add_command(
-            label="Dark Theme", command=lambda: self.set_theme("Dark")
-        )
+        theme_menu.add_command(label="Light Theme", command=lambda: self.set_theme("Light"))
+        theme_menu.add_command(label="Dark Theme", command=lambda: self.set_theme("Dark"))
 
         view_menu = tk.Menu(menubar, tearoff=0)
-        view_menu.add_command(
-            label="Toggle Fullscreen",
-            command=self.toggle_fullscreen,
-            accelerator="F11",
-        )
+        view_menu.add_command(label="Toggle Fullscreen", command=self.toggle_fullscreen, accelerator="F11")
 
         menubar.add_cascade(label="Game Menu", menu=game_menu)
         menubar.add_cascade(label="Theme", menu=theme_menu)
@@ -426,37 +425,57 @@ class SnakeGame:
             self.update_score_display()
             self.next_turn()
 
+    def get_resized_bg(self, w, h):
+        """Resizes the appropriate background image (menu vs game) to 100% of canvas."""
+        raw_target = self.raw_menu_bg if self.in_menu else self.raw_game_bg
+
+        if HAS_PIL and raw_target:
+            if self._cached_bg_size == (w, h, self.in_menu):
+                return self._cached_menu_bg if self.in_menu else self._cached_game_bg
+            try:
+                resized = raw_target.resize((w, h), Image.Resampling.LANCZOS)
+                photo = ImageTk.PhotoImage(resized)
+                if self.in_menu:
+                    self._cached_menu_bg = photo
+                else:
+                    self._cached_game_bg = photo
+                self._cached_bg_size = (w, h, self.in_menu)
+                return photo
+            except Exception:
+                return None
+
+        # Fallback to static PhotoImage
+        return self.menu_bg_image if self.in_menu else self.game_bg_image
+
     def draw_background(self):
         self.canvas.delete("bg")
         t = THEMES[self.current_theme]
         w, h = self.get_canvas_size()
 
+        bg_img = self.get_resized_bg(w, h)
         bg_drawn = False
 
-        # Mode 1: PIL Dynamic Stretch to 100% Canvas Width & Height
-        if HAS_PIL and self.raw_bg_image:
+        if bg_img:
             try:
-                if self._cached_bg_size != (w, h) or not self._cached_bg_image:
-                    resized = self.raw_bg_image.resize((w, h), Image.Resampling.LANCZOS)
-                    self._cached_bg_image = ImageTk.PhotoImage(resized)
-                    self._cached_bg_size = (w, h)
-                self.canvas.create_image(0, 0, image=self._cached_bg_image, anchor="nw", tag="bg")
+                self.canvas.create_image(0, 0, image=bg_img, anchor="nw", tag="bg")
                 bg_drawn = True
             except Exception:
                 bg_drawn = False
 
-        # Mode 2: Seamless Tiling Fallback across 100% of the screen
-        if not bg_drawn and self.bg_image:
-            try:
-                bg_w = self.bg_image.width()
-                bg_h = self.bg_image.height()
-                if bg_w > 0 and bg_h > 0:
-                    for x in range(0, w, bg_w):
-                        for y in range(0, h, bg_h):
-                            self.canvas.create_image(x, y, image=self.bg_image, anchor="nw", tag="bg")
-                    bg_drawn = True
-            except Exception:
-                bg_drawn = False
+        # Mode 2: Seamless Tiling Fallback
+        if not bg_drawn:
+            raw_fallback = self.menu_bg_image if self.in_menu else self.game_bg_image
+            if raw_fallback:
+                try:
+                    bg_w = raw_fallback.width()
+                    bg_h = raw_fallback.height()
+                    if bg_w > 0 and bg_h > 0:
+                        for x in range(0, w, bg_w):
+                            for y in range(0, h, bg_h):
+                                self.canvas.create_image(x, y, image=raw_fallback, anchor="nw", tag="bg")
+                        bg_drawn = True
+                except Exception:
+                    bg_drawn = False
 
         # Mode 3: Procedural Dot Grid Fallback
         if not bg_drawn:
@@ -471,7 +490,7 @@ class SnakeGame:
             1, 1, w - 1, h - 1, outline=t["border_outer"], width=3, tag="bg"
         )
 
-    # --- Draw Landscape Logo (Controlled by LOGO_TOP_MARGIN & LOGO_MAX_HEIGHT constants) ---
+    # --- Draw Landscape Logo ---
     def draw_logo(self, center_x):
         top_margin = LOGO_TOP_MARGIN
         max_h = LOGO_MAX_HEIGHT
@@ -552,12 +571,8 @@ class SnakeGame:
 
         # Hover Bindings
         self.canvas.tag_bind(btn_id, "<Button-1>", lambda e: command())
-        self.canvas.tag_bind(
-            btn_id, "<Enter>", lambda e: self.canvas.config(cursor="hand2")
-        )
-        self.canvas.tag_bind(
-            btn_id, "<Leave>", lambda e: self.canvas.config(cursor="")
-        )
+        self.canvas.tag_bind(btn_id, "<Enter>", lambda e: self.canvas.config(cursor="hand2"))
+        self.canvas.tag_bind(btn_id, "<Leave>", lambda e: self.canvas.config(cursor=""))
 
     def draw_footer(self):
         t = THEMES[self.current_theme]
@@ -612,9 +627,9 @@ class SnakeGame:
         )
         curr_y += 42
 
-        # 🎵 NEW MUSIC BUTTON
+        # 🎵 MUSIC SETTINGS BUTTON
         self.draw_pill_button(
-            w / 2, curr_y, pill_w, pill_h, "Music", self.show_music_menu,
+            w / 2, curr_y, pill_w, pill_h, "MUSIC", self.show_music_menu,
             outline=t["btn_outline"], text_color=t["btn_fg"]
         )
         curr_y += 42
@@ -644,7 +659,7 @@ class SnakeGame:
         logo_bottom = self.draw_logo(w / 2)
 
         self.canvas.create_text(
-            w / 2, logo_bottom + 20, font=("consolas", 18, "bold"), text="Music SETTINGS", fill=t["header_fg"]
+            w / 2, logo_bottom + 20, font=("consolas", 18, "bold"), text="MUSIC SETTINGS", fill=t["header_fg"]
         )
 
         curr_y = logo_bottom + 70
